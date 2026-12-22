@@ -450,6 +450,8 @@ em.up{color:var(--ok)}em.down{color:var(--red)}em.flat{color:var(--mute)}em.new{
 .frform{display:grid;gap:10px}.frform label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.frform input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px}
 .frent{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px;max-height:50vh;overflow:auto}.frent li{display:grid;grid-template-columns:auto 1fr auto 30px;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:13px}
 .frent span{color:var(--mute);font-size:12px}.frent em{font-style:normal;font-weight:700}.frent input[type=date]{font:inherit;font-size:12px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:3px;width:118px}
+
+.imp.bk{margin-bottom:12px}.imp.bk .row{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -596,6 +598,12 @@ em.up{color:var(--ok)}em.down{color:var(--red)}em.flat{color:var(--mute)}em.new{
   <div class="pref"><span data-t="p_theme"></span><div class="seg3" id="pTheme"><button data-v="auto" data-t="auto"></button><button data-v="light" data-t="light"></button><button data-v="dark" data-t="dark"></button></div></div>
   <div class="pref"><span data-t="p_size"></span><div class="seg3" id="pSize"><button data-v="s" data-t="small"></button><button data-v="m" data-t="medium"></button><button data-v="l" data-t="large"></button></div></div>
   <h2 data-t="data"></h2>
+  <div class="imp bk">
+    <b data-t="bk_title"></b>
+    <p class="muted" style="font-size:13px;margin:4px 0 8px" data-t="bk_hint"></p>
+    <div class="row"><button class="btn main" id="bkOut" data-t="bk_out"></button><label class="btn sub"><span data-t="bk_in"></span><input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+    <p class="muted" id="bkMsg" style="font-size:13px;margin:6px 0 0"></p>
+  </div>
   <div class="imp">
     <b data-t="impTitle"></b>
     <p class="muted" style="font-size:13px;margin:4px 0 0" data-t="impHint"></p>
@@ -784,6 +792,26 @@ function exNames(){const m=new Map();for(const s of st.sess)for(const ex of s.ex
 const cleanS=o=>({name:String(o.name||'Workout').slice(0,60),date:String(o.date||'').slice(0,10),start:+o.start||0,end:+o.end||0,src:String(o.src||''),
   ex:(Array.isArray(o.ex)?o.ex:[]).map(e=>({n:String(e&&e.n||'').slice(0,80),sets:(Array.isArray(e&&e.sets)?e.sets:[]).map(x=>{const o={w:+x.w||0,r:Math.max(0,Math.round(+x.r||0)),wu:!!x.wu,pr:!!x.pr};if(x.rir!=null&&isFinite(+x.rir))o.rir=Math.max(0,Math.min(4,Math.round(+x.rir)));if(x.q!=null&&isFinite(+x.q))o.q=Math.max(1,Math.min(10,Math.round(+x.q)));if(x.e!=null&&isFinite(+x.e))o.e=Math.max(1,Math.min(10,Math.round(+x.e)));return o})})).filter(e=>e.n&&e.sets.length),
   hrAvg:+o.hrAvg>0?Math.round(+o.hrAvg):0,hrMax:+o.hrMax>0?Math.round(+o.hrMax):0,kcal:+o.kcal>0?Math.round(+o.kcal):0});
+/* ---------- full backup / move ---------- */
+let DL=null;
+function bkData(){const sess=st.sess.map(x=>({id:x.id,data:st.raw&&st.raw[x.id]||(()=>{const{ id,...r}=x;return r})()}));
+  return{app:'gym-log',v:1,exported:new Date().toISOString(),sessions:sess,routines:st.rts.map(r=>({id:r.id,data:{name:r.name,ex:r.ex,ts:r.ts}})),
+    body:st.bw.map(x=>({id:x.id||x.date,data:{date:x.date,kg:x.kg}})),prefs:P,active:st.act||null,friends:st.fr||[]}}
+async function bkExport(){const d=bkData(),txt=JSON.stringify(d),fn=`gym-log-backup-${isoD(now())}.json`;
+  try{if(DL){await DL.save({filename:fn,data:txt})}else{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+    $('bkMsg').textContent=t('bk_done',{s:d.sessions.length,r:d.routines.length,b:d.body.length,f:d.friends.length})}
+  catch(e){$('bkMsg').textContent=t('bk_fail',{e:e&&(e.code||e.message)||e})}}
+async function bkRead(file){let d;try{d=JSON.parse(await file.text())}catch(e){$('bkMsg').textContent=t('bk_bad');return}
+  if(!d||d.app!=='gym-log'||!Array.isArray(d.sessions)){$('bkMsg').textContent=t('bk_bad');return}st.bk=d;
+  phShell(`<div class="frform"><p>${esc(t('bk_found',{d:String(d.exported||'').slice(0,10),s:d.sessions.length,r:(d.routines||[]).length,b:(d.body||[]).length,f:(d.friends||[]).length}))}</p><p class="muted sm">${esc(t('bk_note'))}</p><button class="btn main" id="bkGo" style="width:100%">${esc(t('bk_go'))}</button><p class="muted sm" id="bkProg"></p></div>`);
+  $('sheet').querySelector('.sh-hd b').textContent=t('bk_title')}
+async function bkImport(){const d=st.bk;if(!d||st.bkBusy)return;st.bkBusy=true;const btn=$('bkGo');if(btn)btn.disabled=true;const pr=$('bkProg');
+  const jobs=[...d.sessions.map(x=>()=>SE.doc(x.id).set(x.data)),...(d.routines||[]).map(x=>()=>RT.doc(x.id).set(x.data)),...(d.body||[]).map(x=>()=>BW.doc(x.id).set(x.data))];let n=0;
+  try{for(let i=0;i<jobs.length;i+=20){await Promise.all(jobs.slice(i,i+20).map(f=>f()));n=Math.min(jobs.length,i+20);if(pr)pr.textContent=`${n} / ${jobs.length}`}
+    if(d.prefs&&typeof d.prefs==='object'){const np={...DEFP,...P,...d.prefs};P=np;try{localStorage.setItem('gl-prefs',JSON.stringify(P))}catch(e){}await S.set({prefs:P,active:st.act||d.active||null});applyPrefs()}
+    if(Array.isArray(d.friends)&&d.friends.length&&FRD){const have=new Map((st.fr||[]).map(f=>[f.id,f]));for(const f of d.friends)have.set(f.id,f);await FRD.set({list:[...have.values()]})}
+    st.bk=null;closeInfo();toast(t('bk_ok',{n:jobs.length}));render()}
+  catch(e){if(pr)pr.textContent=t('bk_fail',{e:e&&(e.code||e.message)||e});if(btn)btn.disabled=false}finally{st.bkBusy=false}}
 /* ---------- friends compare ---------- */
 const exKey=n=>{const e=findEx(n);return(e?e.n:String(n)).trim().toLowerCase()};
 const exDisp=n=>{const e=findEx(n);return e?((P.lang==='ko'&&e.ko)||e.n):n};
@@ -1747,6 +1775,9 @@ Object.assign(L.en,{"dr_title": "💡 Top pick to add per routine", "dr_why": "{
 Object.assign(L.ko,{"fr_title": "👥 친구랑 비교", "fr_empty": "친구 운동 앱(StrengthLog, Hevy 등) 스크린샷을 올리면 AI가 운동·무게·횟수를 읽어서 너랑 같은 운동끼리 비교해줘. 친구 기록은 네 계정에만 저장돼.", "fr_add": "친구 추가", "fr_add_s": "친구", "fr_me": "나", "fr_score": "같은 운동 중 추정 1RM이 더 높은 개수", "fr_nocommon": "아직 겹치는 운동이 없어. 스크린샷을 더 올려봐.", "fr_only": "{n}만 한 운동", "fr_30": "최근 30일 운동", "fr_bw": "몸무게", "fr_recs": "친구 기록 수", "fr_shot": "스크린샷 추가", "fr_edit": "수정", "fr_sure": "한 번 더 누르면 삭제", "fr_name": "친구 이름", "fr_bwin": "친구 몸무게 (kg, 몸무게당 비교용·선택)", "fr_entries": "저장된 기록", "fr_next": "다음: 스크린샷 고르기", "fr_reading": "스크린샷 {n}장 읽는 중…", "fr_none": "스크린샷에서 운동 기록을 못 찾았어", "fr_check": "읽은 결과야. 날짜가 틀리면 고치고, 잘못된 줄은 ×로 지워.", "fr_bwseen": "스크린샷에 몸무게 {k} kg이 보여서 같이 넣을게 (없을 때만).", "fr_saveN": "{n}개 저장", "fr_saved": "친구 기록 {n}개 저장했어", "fr_rel": "몸무게당 {a} : {b}", "fr_wait": "잠깐만, 불러오는 중이야"});
 Object.assign(L.de,{"fr_title": "👥 Mit Freunden vergleichen", "fr_empty": "Lade Screenshots aus der Trainings-App eines Freundes hoch (StrengthLog, Hevy …). Die KI liest Übungen, Gewichte und Wiederholungen und vergleicht gleiche Übungen. Bleibt nur in deinem Konto.", "fr_add": "Freund hinzufügen", "fr_add_s": "Freund", "fr_me": "Ich", "fr_score": "Gleiche Übungen mit höherem geschätztem 1RM", "fr_nocommon": "Noch keine gemeinsamen Übungen.", "fr_only": "Nur {n}", "fr_30": "Trainings (30 Tage)", "fr_bw": "Gewicht", "fr_recs": "Einträge", "fr_shot": "Screenshots", "fr_edit": "Bearbeiten", "fr_sure": "Nochmal = löschen", "fr_name": "Name", "fr_bwin": "Körpergewicht (kg, optional)", "fr_entries": "Gespeicherte Einträge", "fr_next": "Weiter: Screenshots wählen", "fr_reading": "Lese {n} Screenshots…", "fr_none": "Keine Übungen erkannt", "fr_check": "Prüfe das Ergebnis, korrigiere Daten oder lösche Zeilen.", "fr_bwseen": "Gewicht {k} kg erkannt, wird übernommen (falls leer).", "fr_saveN": "{n} speichern", "fr_saved": "{n} Einträge gespeichert", "fr_rel": "pro kg {a} : {b}", "fr_wait": "Lädt noch…"});
 Object.assign(L.en,{"fr_title": "👥 Compare with friends", "fr_empty": "Upload screenshots from a friend's workout app (StrengthLog, Hevy…). AI reads exercises, weights and reps and compares matching lifts. Stored only in your account.", "fr_add": "Add friend", "fr_add_s": "Friend", "fr_me": "Me", "fr_score": "Matching lifts with higher estimated 1RM", "fr_nocommon": "No matching exercises yet.", "fr_only": "Only {n}", "fr_30": "Workouts (30 days)", "fr_bw": "Bodyweight", "fr_recs": "Entries", "fr_shot": "Add screenshots", "fr_edit": "Edit", "fr_sure": "Tap again to delete", "fr_name": "Name", "fr_bwin": "Bodyweight (kg, optional)", "fr_entries": "Saved entries", "fr_next": "Next: pick screenshots", "fr_reading": "Reading {n} screenshots…", "fr_none": "No exercises found", "fr_check": "Check the result; fix dates or remove rows.", "fr_bwseen": "Saw bodyweight {k} kg, will use it (if empty).", "fr_saveN": "Save {n}", "fr_saved": "Saved {n} entries", "fr_rel": "per kg {a} : {b}", "fr_wait": "Still loading…"});
+Object.assign(L.ko,{"bk_title": "💾 전체 백업 / 다른 앱으로 옮기기", "bk_hint": "운동 기록, 루틴, 몸무게, 설정(인체 그림 수정 포함), 친구 비교까지 전부 파일 하나로 저장해. 그 파일을 다른 앱(예: GitHub 버전)에서 \"백업 가져오기\"로 열면 그대로 옮겨져.", "bk_out": "⬇️ 전체 내보내기", "bk_in": "⬆️ 백업 가져오기", "bk_done": "저장했어: 운동 {s}회 · 루틴 {r}개 · 몸무게 {b}개 · 친구 {f}명", "bk_fail": "실패: {e}", "bk_bad": "이 앱의 백업 파일이 아니야.", "bk_found": "{d} 백업 · 운동 {s}회 · 루틴 {r}개 · 몸무게 {b}개 · 친구 {f}명", "bk_note": "같은 기록은 덮어쓰고, 없는 건 새로 추가돼. 지금 앱에만 있는 기록은 지워지지 않아.", "bk_go": "가져오기", "bk_ok": "{n}개 가져왔어 ✓"});
+Object.assign(L.de,{"bk_title": "💾 Komplettes Backup / Umzug", "bk_hint": "Speichert Trainings, Routinen, Gewicht, Einstellungen und Freunde in einer Datei. In einer anderen Version mit „Backup importieren“ öffnen.", "bk_out": "⬇️ Alles exportieren", "bk_in": "⬆️ Backup importieren", "bk_done": "Gespeichert: {s} Trainings · {r} Routinen · {b} Gewichte · {f} Freunde", "bk_fail": "Fehler: {e}", "bk_bad": "Keine Backup-Datei dieser App.", "bk_found": "Backup vom {d} · {s} Trainings · {r} Routinen · {b} Gewichte · {f} Freunde", "bk_note": "Gleiche Einträge werden überschrieben, neue hinzugefügt. Nichts wird gelöscht.", "bk_go": "Importieren", "bk_ok": "{n} importiert ✓"});
+Object.assign(L.en,{"bk_title": "💾 Full backup / move", "bk_hint": "Saves workouts, routines, bodyweight, settings and friends into one file. Open it in another copy with “Import backup”.", "bk_out": "⬇️ Export everything", "bk_in": "⬆️ Import backup", "bk_done": "Saved: {s} workouts · {r} routines · {b} weigh-ins · {f} friends", "bk_fail": "Failed: {e}", "bk_bad": "Not a backup file from this app.", "bk_found": "Backup {d} · {s} workouts · {r} routines · {b} weigh-ins · {f} friends", "bk_note": "Matching entries are overwritten, new ones added. Nothing is deleted.", "bk_go": "Import", "bk_ok": "Imported {n} ✓"});
 st.pick=[];st.lq='';st.lcat='';
 
 /* ---------- figure overrides (user-edited muscle shapes) ---------- */
@@ -2066,6 +2097,8 @@ document.addEventListener('click',e=>{const T=e.target;
   const tx=T.closest('[data-tex]');if(tx){st.pex=tx.dataset.tex;renderProg();$('pEx').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(T.id==='bwGoalSave'){const v=num($('bwGoal').value);if(v>20&&v<400){P.goalStart=(st.bw.length?st.bw[0].kg:v);setPref('goalKg',Math.round(v*10)/10).then(renderBody)}else if(!$('bwGoal').value){P.goalStart=null;setPref('goalKg',null).then(renderBody)}return}
   const bg=T.closest('[data-balg]');if(bg){balFlash(bg.dataset.balg);return}
+  if(T.id==='bkOut'){bkExport();return}
+  if(T.id==='bkGo'){bkImport();return}
   if(frClick(T))return;
   const da=T.closest('[data-dayadd]');if(da&&!da.disabled){const r=st.rts.find(x=>x.id===da.dataset.dayadd),n=da.dataset.ex;if(r&&!r.ex.includes(n)){da.disabled=true;RT.doc(r.id).set({name:r.name,ex:[...r.ex,n],ts:r.ts}).then(()=>{st.dayAdded={...(st.dayAdded||{}),[r.id]:n};toast(t('dr_toast',{e:n,r:r.name}));renderBal()}).catch(e=>{da.disabled=false;fail(t('w_save'),e)})}return}
   const bst=T.closest('[data-bwstep]');if(bst){const v=num($('bwIn').value);const base=isFinite(v)&&v>0?v:(st.bw.length?st.bw[st.bw.length-1].kg:80);$('bwIn').value=fk(Math.round((base+(+bst.dataset.bwstep))*10)/10);return}
@@ -2113,6 +2146,7 @@ feInit();$('undoSet').onclick=undoDelSet;
 document.addEventListener('change',e=>{if(e.target.id==='ovR'){st.ovR=e.target.value;renderOv();return}if(e.target.id==='phFile'){const f=e.target.files;if(f&&f.length)phStart(f);e.target.value=''}});
 $('histMore').onclick=()=>{st.hn+=30;renderHist()};
 $('pEx').onchange=e=>{st.pex=e.target.value;renderProg()};
+$('bkFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)bkRead(f)});
 $('frFile').addEventListener('change',e=>{const f=e.target.files;if(f&&f.length)frRead(f).finally(()=>{e.target.value=''})});
 document.addEventListener('change',e=>{const T=e.target;if(T.dataset&&T.dataset.frpd!=null&&st.frPend){st.frPend.out[+T.dataset.frpd].d=T.value}});
 $('scFile').addEventListener('change',e=>{const f=e.target.files;if(f&&f.length)scStart(f).finally(()=>{e.target.value=''})});
@@ -2138,7 +2172,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 /* ---------- boot ---------- */
 const h=window.claude&&window.claude.hot;
 async function connect(){const c=window.claude;if(!c||!c.use){showErr(t('noDb'));return}
-  const [x,u]=await Promise.all([c.use('db'),c.use('user')]);c.use('sample').then(v=>{sample=v;for(const b of document.querySelectorAll('[data-ph]'))b.classList.toggle('hide',!v)});db=x;if(!x){showErr(t('noDb'));return}
+  const [x,u]=await Promise.all([c.use('db'),c.use('user')]);c.use('downloads').then(v=>{DL=v}).catch(()=>{});c.use('sample').then(v=>{sample=v;for(const b of document.querySelectorAll('[data-ph]'))b.classList.toggle('hide',!v)});db=x;if(!x){showErr(t('noDb'));return}
   st.owner=u?!!(await u.isOwner()):false;if(u){try{st.me=await u.me();st.uid=st.me&&st.me.id}catch(e){}}
   if(st.owner){SE=db.collection('sessions');RT=db.collection('routines');BW=db.collection('body');S=db.doc('settings/main');FRD=db.doc('settings/friends')}
   else if(st.uid){const base=db.doc('data/users/'+st.uid+'/profile');SE=base.collection('sessions');RT=base.collection('routines');BW=base.collection('body');S=base;FRD=base.collection('fr').doc('main')}
