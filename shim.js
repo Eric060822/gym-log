@@ -106,6 +106,8 @@
   try { fs.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) {}
   fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
   window.__logout = () => auth.signOut().then(() => location.reload());
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+  auth.getRedirectResult().catch(e => { window.__authErr = e; const m = document.getElementById('agM'); if (m) m.textContent = (e && (e.message || e.code)) || ''; });
 
   let started = false;
   auth.onAuthStateChanged(user => {
@@ -115,13 +117,17 @@
       return;
     }
     const show = () => {
-      gate('');
+      gate(window.__authErr ? (window.__authErr.message || window.__authErr.code) : '');
       const m = t => (document.getElementById('agM').textContent = t);
       const err = e => m((e && (e.message || e.code)) || String(e));
       document.getElementById('agG').onclick = () => {
         const p = new firebase.auth.GoogleAuthProvider();
-        const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-        (standalone ? auth.signInWithRedirect(p) : auth.signInWithPopup(p)).catch(err);
+        p.setCustomParameters({ prompt: 'select_account' });
+        // Popup works in Safari; redirect breaks there because Safari blocks cross-site storage.
+        auth.signInWithPopup(p).catch(e => {
+          if (e && /popup-blocked|operation-not-supported/.test(e.code || '')) auth.signInWithRedirect(p).catch(err);
+          else if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') err(e);
+        });
       };
       const ep = () => [document.getElementById('agE').value.trim(), document.getElementById('agP').value];
       document.getElementById('agIn').onclick = () => { const [e, p] = ep(); auth.signInWithEmailAndPassword(e, p).catch(err); };
