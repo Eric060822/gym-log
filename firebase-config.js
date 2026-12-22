@@ -1,10 +1,8 @@
-// 1) Firebase 콘솔 → 프로젝트 설정 → 내 앱(웹) → "SDK 설정 및 구성"의 값을 그대로 붙여넣어.
-// 이 값은 공개돼도 괜찮아. 데이터 보호는 firestore.rules가 담당해.
 window.FIREBASE_CONFIG = {
-  apiKey: "REPLACE_ME",
-  authDomain: "REPLACE_ME.firebaseapp.com",
-  projectId: "REPLACE_ME",
-  storageBucket: "REPLACE_ME.appspot.com",
-  messagingSenderId: "REPLACE_ME",
-  appId: "REPLACE_ME"
+  apiKey: "AIzaSyCp-vl_lRhBs453QVWXGeSXKio2Ig8CwZg",
+  authDomain: "gym-log-1e8d4.firebaseapp.com",
+  projectId: "gym-log-1e8d4",
+  storageBucket: "gym-log-1e8d4.firebasestorage.app",
+  messagingSenderId: "970169598673",
+  appId: "1:970169598673:web:0fe6dc567c10d2386bbbf0"
 };
