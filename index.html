@@ -934,13 +934,21 @@ function renderBal(){const box=$('balSec');if(!box)return;const B=balStats();
     ${dayRecs(B)}${weak.map(recs).join('')}<p class="muted sm">${esc(t('bal_note'))}</p>`;applyFlash()}
 /* one-time data fixes */
 const MIGS=[{id:'rpd1',routine:/^pull$/i,from:'Reverse Cable Fly',to:'Reverse Pec Deck'},{id:'add1',routine:/./,from:'Abductor mashine',to:'Hip Adduction Machine'},{id:'calf1',routine:/./,from:'Smith Machine Calf Raise',to:'Standing Calf Raise'}];
-async function migrate(){if(!st.owner||st.migBusy||!st.sessFresh||!st.rtFresh||!st.setFresh)return;const done=P.migs||[];const todo=MIGS.filter(m=>!done.includes(m.id));if(!todo.length)return;st.migBusy=true;
+/* StrengthLog import stored bodyweight + extra for these; convert back to added weight */
+const BWFIX={id:'bwx1',names:['back extension','pull-up','pull up','chin-up','chin up','dip','weighted dip'],min:60};
+async function migrateBw(){if((P.migs||[]).includes(BWFIX.id))return 0;const bw0=95;let n=0;const fix=e=>BWFIX.names.includes(String(e.n).trim().toLowerCase());
+  for(const s of st.sess){const raw=st.raw[s.id];if(!raw||!Array.isArray(raw.ex)||!raw.ex.some(e=>e&&fix(e)&&(e.sets||[]).some(x=>+x.w>=BWFIX.min)))continue;
+    await SE.doc(s.id).set({...raw,ex:raw.ex.map(e=>fix(e)?{...e,sets:(e.sets||[]).map(x=>+x.w>=BWFIX.min?{...x,w:Math.max(0,Math.round((x.w-bw0)*100)/100)}:x)}:e)});n++}
+  if(st.act)for(const e of st.act.ex||[])if(fix(e))for(const x of e.sets||[]){if(+x.w>=BWFIX.min)x.w=Math.max(0,x.w-bw0);if(x.lw!=null&&+x.lw>=BWFIX.min)x.lw=Math.max(0,x.lw-bw0)}
+  await setPref('migs',[...(P.migs||[]),BWFIX.id]);return n}
+async function migrate(){if(!st.owner||st.migBusy||!st.sessFresh||!st.rtFresh||!st.setFresh)return;const done=P.migs||[];const todo=MIGS.filter(m=>!done.includes(m.id));if(!todo.length&&done.includes(BWFIX.id))return;st.migBusy=true;
   try{for(const m of todo){const ren=n=>String(n).trim()===m.from?m.to:n;let n=0;
       for(const s of st.sess){if(!m.routine.test(s.name.trim()))continue;const raw=st.raw[s.id];if(!raw||!Array.isArray(raw.ex)||!raw.ex.some(e=>e&&String(e.n).trim()===m.from))continue;
         await SE.doc(s.id).set({...raw,ex:raw.ex.map(e=>({...e,n:ren(e.n)}))});n++}
       for(const r of st.rts)if(m.routine.test(r.name.trim())&&r.ex.includes(m.from)){await RT.doc(r.id).set({name:r.name,ex:r.ex.map(ren),ts:r.ts});n++}
       if(st.act&&m.routine.test(String(st.act.name||'').trim()))for(const e of st.act.ex||[])if(String(e.n).trim()===m.from)e.n=m.to;
-      await setPref('migs',[...(P.migs||[]),m.id]);if(n)toast(t('mig_done',{a:m.from,b:m.to,n}))}}
+      await setPref('migs',[...(P.migs||[]),m.id]);if(n)toast(t('mig_done',{a:m.from,b:m.to,n}))}
+    const nb=await migrateBw();if(nb){toast(t('mig_bw',{n:nb}));if(st.act){try{saveAct&&saveAct()}catch(e){}}render()}}
   catch(e){console.error(e)}finally{st.migBusy=false}}
 let FRD=null;
 function subscribe(){
@@ -1400,7 +1408,7 @@ function analyze(txt){const rows=parseCSV(txt);let hi=rows.findIndex(r=>r.some(c
   const map=new Map();let k=0,curDate='',curWo='';
   for(const r of rows.slice(hi+1)){let d=normDate(r[ci.date]||'');if(!d)d=curDate;else curDate=d;const exn=(r[ci.ex]||'').trim();if(!d||!exn)continue;
     let wo=ci.wo>=0?(r[ci.wo]||'').trim():'';if(!wo)wo=curWo||'Workout';curWo=wo;
-    const reps=num(r[ci.r]);if(!(reps>0))continue;let w=ci.w>=0?num(r[ci.w]):0;if(!isFinite(w)){const g=c=>{const i=h.indexOf(c);return i>=0&&isFinite(num(r[i]))?num(r[i]):0};const lb=st.bw.length?st.bw[st.bw.length-1].kg:0;w=Math.max(0,(g('bodyweight')||lb)+g('extraweight')-g('assistingweight'))}
+    const reps=num(r[ci.r]);if(!(reps>0))continue;let w=ci.w>=0?num(r[ci.w]):0;if(!isFinite(w)){const g=c=>{const i=h.indexOf(c);return i>=0&&isFinite(num(r[i]))?num(r[i]):0};const lb=st.bw.length?st.bw[st.bw.length-1].kg:0;w=g('assistingweight')>0?Math.max(0,(g('bodyweight')||lb)-g('assistingweight')):g('extraweight')}
     const wu=ci.wu>=0&&/^(true|1|yes|ja|w)$|warm|aufw/i.test((r[ci.wu]||'').trim());const raw=String(r[ci.date]||'').trim(),ep=/^\d{11,13}$/.test(raw);
     const key=(ep?raw:d)+'|'+wo;if(!map.has(key)){const o={name:wo.slice(0,60),date:d,ex:[]};if(ep){o.start=+raw;const ei=h.indexOf('end'),en=ei>=0?+r[ei]:0;if(en-o.start>0&&en-o.start<14400000)o.end=en}map.set(key,o)}const s=map.get(key);let e=s.ex.find(x=>x.n===exn);if(!e){e={n:exn.slice(0,80),sets:[]};s.ex.push(e)}
     e.sets.push({w:isFinite(w)?w:0,r:Math.round(reps),wu,pr:false});k++}
@@ -1778,6 +1786,7 @@ Object.assign(L.en,{"fr_title": "👥 Compare with friends", "fr_empty": "Upload
 Object.assign(L.ko,{"bk_title": "💾 전체 백업 / 다른 앱으로 옮기기", "bk_hint": "운동 기록, 루틴, 몸무게, 설정(인체 그림 수정 포함), 친구 비교까지 전부 파일 하나로 저장해. 그 파일을 다른 앱(예: GitHub 버전)에서 \"백업 가져오기\"로 열면 그대로 옮겨져.", "bk_out": "⬇️ 전체 내보내기", "bk_in": "⬆️ 백업 가져오기", "bk_done": "저장했어: 운동 {s}회 · 루틴 {r}개 · 몸무게 {b}개 · 친구 {f}명", "bk_fail": "실패: {e}", "bk_bad": "이 앱의 백업 파일이 아니야.", "bk_found": "{d} 백업 · 운동 {s}회 · 루틴 {r}개 · 몸무게 {b}개 · 친구 {f}명", "bk_note": "같은 기록은 덮어쓰고, 없는 건 새로 추가돼. 지금 앱에만 있는 기록은 지워지지 않아.", "bk_go": "가져오기", "bk_ok": "{n}개 가져왔어 ✓"});
 Object.assign(L.de,{"bk_title": "💾 Komplettes Backup / Umzug", "bk_hint": "Speichert Trainings, Routinen, Gewicht, Einstellungen und Freunde in einer Datei. In einer anderen Version mit „Backup importieren“ öffnen.", "bk_out": "⬇️ Alles exportieren", "bk_in": "⬆️ Backup importieren", "bk_done": "Gespeichert: {s} Trainings · {r} Routinen · {b} Gewichte · {f} Freunde", "bk_fail": "Fehler: {e}", "bk_bad": "Keine Backup-Datei dieser App.", "bk_found": "Backup vom {d} · {s} Trainings · {r} Routinen · {b} Gewichte · {f} Freunde", "bk_note": "Gleiche Einträge werden überschrieben, neue hinzugefügt. Nichts wird gelöscht.", "bk_go": "Importieren", "bk_ok": "{n} importiert ✓"});
 Object.assign(L.en,{"bk_title": "💾 Full backup / move", "bk_hint": "Saves workouts, routines, bodyweight, settings and friends into one file. Open it in another copy with “Import backup”.", "bk_out": "⬇️ Export everything", "bk_in": "⬆️ Import backup", "bk_done": "Saved: {s} workouts · {r} routines · {b} weigh-ins · {f} friends", "bk_fail": "Failed: {e}", "bk_bad": "Not a backup file from this app.", "bk_found": "Backup {d} · {s} workouts · {r} routines · {b} weigh-ins · {f} friends", "bk_note": "Matching entries are overwritten, new ones added. Nothing is deleted.", "bk_go": "Import", "bk_ok": "Imported {n} ✓"});
+Object.assign(L.ko,{mig_bw:'맨몸 운동 무게를 추가 무게로 고쳤어 ({n}회)'});Object.assign(L.de,{mig_bw:'Körpergewichtsübungen auf Zusatzgewicht korrigiert ({n})'});Object.assign(L.en,{mig_bw:'Bodyweight exercises fixed to added weight ({n})'});
 st.pick=[];st.lq='';st.lcat='';
 
 /* ---------- figure overrides (user-edited muscle shapes) ---------- */
